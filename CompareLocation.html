@@ -6,39 +6,682 @@
   <title>Dual-Window Historical Satellite Comparison</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    body, html { margin: 0; padding: 0; height: 100%; font-family: system-ui, sans-serif; }
-    .container { display: flex; height: 100vh; width: 100vw; }
-    .pane { position: relative; flex: 1; height: 100%; border-right: 2px solid #222; }
-    .pane:last-child { border-right: none; }
-    .map { width: 100%; height: 100%; }
+    :root {
+      --glass-bg: rgba(15, 23, 42, 0.78);
+      --glass-bg-strong: rgba(15, 23, 42, 0.94);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-border-hover: rgba(255, 255, 255, 0.28);
+      --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --accent-border: rgba(56, 189, 248, 0.45);
+      --accent-amber: #fbbf24;
+      --accent-emerald: #34d399;
+      --text-primary: #f8fafc;
+      --text-secondary: rgba(226, 232, 240, 0.68);
+      --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.28);
+      --radius-pill: 999px;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body, html {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: #0b1120;
+      color: var(--text-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container { position: relative; display: flex; height: 100vh; width: 100vw; }
+    .container::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 4px;
+      transform: translateX(-50%);
+      background: #0f172a;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.35),
+        0 0 14px rgba(0, 0, 0, 0.7);
+      z-index: 990;
+      pointer-events: none;
+    }
+    .pane {
+      position: relative;
+      flex: 1;
+      height: 100%;
+    }
+    .map { width: 100%; height: 100%; background: #0f172a; }
+
+    /* Year Picker Controls */
     .controls {
-      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
-      z-index: 1000; background: rgba(20, 20, 20, 0.85); color: #fff;
-      padding: 8px 14px; border-radius: 8px; display: flex; gap: 8px; align-items: center;
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-float), var(--glass-highlight);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
+    .controls:hover {
+      border-color: var(--glass-border-hover);
+    }
+    .pane-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px 6px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+    .pane-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .pane-dot--left {
+      background: var(--accent-amber);
+      box-shadow: 0 0 8px rgba(251, 191, 36, 0.65);
+    }
+    .pane-dot--right {
+      background: var(--accent-emerald);
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+    }
+    .controls-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.14);
+      margin-right: 2px;
+    }
+
+    /* Custom Glass Dropdown */
+    .custom-select {
+      position: relative;
+    }
+    .custom-select-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      padding: 6px 11px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+    }
+    .custom-select-trigger:hover {
+      background: rgba(255, 255, 255, 0.13);
+    }
+    .custom-select-trigger:active {
+      transform: scale(0.98);
+    }
+    .custom-select-trigger:focus-visible {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+    }
+    .custom-select.open .custom-select-trigger {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #fff;
+    }
+    .select-cal-icon {
+      width: 14px;
+      height: 14px;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .select-chevron {
+      width: 14px;
+      height: 14px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+    }
+    .custom-select.open .select-chevron {
+      transform: rotate(180deg);
+      color: var(--accent);
+    }
+    .custom-select-menu {
+      position: absolute;
+      top: calc(100% + 10px);
+      right: 0;
+      min-width: 196px;
+      list-style: none;
+      margin: 0;
+      padding: 5px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-float), var(--glass-highlight);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-6px) scale(0.98);
+      transform-origin: top right;
+      transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.16s ease;
+      z-index: 1010;
+    }
+    .custom-select.open .custom-select-menu {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+    }
+    .custom-select-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: rgba(241, 245, 249, 0.88);
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .custom-select-option:hover,
+    .custom-select-option.focused {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+    .custom-select-option.selected {
+      background: var(--accent-soft);
+      color: #fff;
+      font-weight: 600;
+    }
+    .option-label-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .option-live-pill {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: var(--radius-pill);
+      background: rgba(52, 211, 153, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+    .option-check {
+      width: 15px;
+      height: 15px;
+      color: var(--accent);
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+      flex-shrink: 0;
+    }
+    .custom-select-option.selected .option-check {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Bottom Overlay Toggle Dock */
     .overlay-controls {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      z-index: 1001; background: rgba(20, 20, 20, 0.88); color: #fff;
-      padding: 8px 16px; border-radius: 999px; display: flex; gap: 16px; align-items: center;
-      font-size: 14px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(4px);
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1001;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-pill);
+      box-shadow: var(--shadow-float), var(--glass-highlight);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
     }
-    .overlay-controls label {
-      display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+    .toggle-chip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 14px 7px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
     }
-    .overlay-controls input[type="checkbox"] {
-      accent-color: #4da3ff; cursor: pointer;
+    .toggle-chip:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
     }
-    select { padding: 4px 8px; border-radius: 4px; border: none; font-size: 14px; }
+    .toggle-chip:active {
+      transform: scale(0.97);
+    }
+    .toggle-chip input[type="checkbox"] {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+    .toggle-chip:has(input:focus-visible) {
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+    }
+    .toggle-chip:has(input:checked) {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #fff;
+    }
+    .toggle-chip-icon {
+      width: 15px;
+      height: 15px;
+      color: var(--text-secondary);
+      transition: color 0.18s ease;
+      flex-shrink: 0;
+    }
+    .toggle-chip:has(input:checked) .toggle-chip-icon {
+      color: var(--accent);
+    }
+    .toggle-switch {
+      position: relative;
+      width: 28px;
+      height: 16px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.18);
+      transition: background-color 0.2s ease;
+      flex-shrink: 0;
+    }
+    .toggle-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+    }
+    .toggle-chip:has(input:checked) .toggle-switch {
+      background: var(--accent);
+    }
+    .toggle-chip:has(input:checked) .toggle-switch::after {
+      transform: translateX(12px);
+      background: #fff;
+    }
+
+    /* Location Search Box */
+    .search-container {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1002;
+      width: min(370px, calc(100vw - 32px));
+    }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: var(--glass-bg);
+      color: var(--text-primary);
+      padding: 7px 10px 7px 14px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-float), var(--glass-highlight);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+    .search-box:hover {
+      border-color: var(--glass-border-hover);
+    }
+    .search-box:focus-within {
+      background: var(--glass-bg-strong);
+      border-color: var(--accent);
+      box-shadow: var(--shadow-float), 0 0 0 3px rgba(56, 189, 248, 0.22);
+    }
+    .search-icon {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      color: var(--text-secondary);
+      transition: color 0.18s ease;
+    }
+    .search-box:focus-within .search-icon {
+      color: var(--accent);
+    }
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 500;
+      font-family: inherit;
+      padding: 3px 0;
+    }
+    .search-input::placeholder {
+      color: rgba(203, 213, 225, 0.55);
+      font-weight: 400;
+    }
+    .search-spinner {
+      display: none;
+      flex-shrink: 0;
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: search-spin 0.7s linear infinite;
+    }
+    .search-container.loading .search-spinner {
+      display: block;
+    }
+    @keyframes search-spin {
+      to { transform: rotate(360deg); }
+    }
+    .search-clear {
+      display: none;
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: var(--text-secondary);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0;
+      border-radius: 50%;
+      transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    }
+    .search-clear:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+    .search-clear:active {
+      transform: scale(0.92);
+    }
+    .search-clear.visible {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .search-suggestions {
+      display: none;
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 5px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-float), var(--glass-highlight);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      max-height: 300px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    }
+    .search-suggestions::-webkit-scrollbar {
+      width: 6px;
+    }
+    .search-suggestions::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+    }
+    .search-suggestions.open {
+      display: block;
+      animation: dropdown-fade-in 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes dropdown-fade-in {
+      from { opacity: 0; transform: translateY(-5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .search-suggestion-item {
+      padding: 9px 10px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background-color 0.12s ease;
+    }
+    .search-suggestion-item:hover,
+    .search-suggestion-item.active {
+      background: var(--accent-soft);
+    }
+    .suggestion-pin {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .search-suggestion-item:hover .suggestion-pin,
+    .search-suggestion-item.active .suggestion-pin {
+      background: rgba(56, 189, 248, 0.22);
+      color: var(--accent);
+    }
+    .suggestion-pin svg {
+      width: 14px;
+      height: 14px;
+    }
+    .suggestion-text {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .suggestion-primary {
+      color: var(--text-primary);
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .suggestion-secondary {
+      color: var(--text-secondary);
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .search-status {
+      padding: 12px;
+      color: var(--text-secondary);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    /* Dark Glass Leaflet Zoom, Attribution & Tooltip Overrides */
+    .leaflet-top.leaflet-left {
+      top: 6px;
+      left: 6px;
+    }
+    .leaflet-control-zoom.leaflet-bar {
+      border: 1px solid var(--glass-border) !important;
+      border-radius: 12px !important;
+      overflow: hidden;
+      box-shadow: var(--shadow-float), var(--glass-highlight) !important;
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+    }
+    .leaflet-control-zoom.leaflet-bar a {
+      width: 36px !important;
+      height: 36px !important;
+      line-height: 36px !important;
+      background: transparent !important;
+      color: var(--text-primary) !important;
+      font-size: 18px !important;
+      font-weight: 500;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .leaflet-control-zoom.leaflet-bar a:last-child {
+      border-bottom: none !important;
+    }
+    .leaflet-control-zoom.leaflet-bar a:hover {
+      background: var(--accent-soft) !important;
+      color: var(--accent) !important;
+    }
+    .leaflet-control-zoom.leaflet-bar a.leaflet-disabled {
+      color: rgba(255, 255, 255, 0.28) !important;
+      background: transparent !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(15, 23, 42, 0.72) !important;
+      color: rgba(226, 232, 240, 0.72) !important;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 3px 8px !important;
+      border-top-left-radius: 8px;
+      font-size: 11px !important;
+    }
+    .leaflet-control-attribution a {
+      color: #7dd3fc !important;
+      text-decoration: none;
+    }
+    .leaflet-control-attribution a:hover {
+      text-decoration: underline;
+    }
+    .leaflet-tooltip {
+      background: var(--glass-bg-strong);
+      color: var(--text-primary);
+      border: 1px solid var(--glass-border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-float);
+      backdrop-filter: blur(12px);
+    }
+    .leaflet-tooltip-top::before {
+      border-top-color: var(--glass-bg-strong);
+    }
+
+    /* Prevent overlap between centered search box and pane year controls on narrower screens */
+    @media (max-width: 1180px) {
+      .controls {
+        top: 68px;
+      }
+    }
+    @media (max-width: 640px) {
+      .overlay-controls {
+        bottom: 14px;
+        gap: 4px;
+        padding: 5px;
+      }
+      .toggle-chip {
+        padding: 6px 10px;
+        font-size: 12px;
+        gap: 6px;
+      }
+    }
   </style>
 </head>
 <body>
+  <!-- Location Search Bar -->
+  <div class="search-container" id="search-container">
+    <div class="search-box">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <input
+        type="text"
+        id="location-search"
+        class="search-input"
+        placeholder="Search location or lat, lng..."
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-label="Search location"
+        aria-autocomplete="list"
+        aria-expanded="false"
+        aria-controls="search-suggestions"
+      />
+      <div class="search-spinner" aria-hidden="true"></div>
+      <button type="button" id="search-clear" class="search-clear" aria-label="Clear search" title="Clear search">&times;</button>
+    </div>
+    <ul id="search-suggestions" class="search-suggestions" role="listbox"></ul>
+  </div>
+
   <div class="container">
     <!-- Left Map Window -->
     <div class="pane">
       <div class="controls">
-        <label for="left-year">Left View:</label>
-        <select id="left-year"></select>
+        <span class="pane-badge">
+          <span class="pane-dot pane-dot--left" aria-hidden="true"></span>
+          Left
+        </span>
+        <span class="controls-divider" aria-hidden="true"></span>
+        <div class="custom-select" id="left-year-dropdown">
+          <button
+            type="button"
+            class="custom-select-trigger"
+            id="left-year-trigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-label="Select left view imagery date"
+          >
+            <svg class="select-cal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span class="select-value-label"></span>
+            <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <ul class="custom-select-menu" role="listbox" aria-label="Left view imagery dates"></ul>
+        </div>
       </div>
       <div id="map-left" class="map"></div>
     </div>
@@ -46,22 +689,60 @@
     <!-- Right Map Window -->
     <div class="pane">
       <div class="controls">
-        <label for="right-year">Right View:</label>
-        <select id="right-year"></select>
+        <span class="pane-badge">
+          <span class="pane-dot pane-dot--right" aria-hidden="true"></span>
+          Right
+        </span>
+        <span class="controls-divider" aria-hidden="true"></span>
+        <div class="custom-select" id="right-year-dropdown">
+          <button
+            type="button"
+            class="custom-select-trigger"
+            id="right-year-trigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-label="Select right view imagery date"
+          >
+            <svg class="select-cal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span class="select-value-label"></span>
+            <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <ul class="custom-select-menu" role="listbox" aria-label="Right view imagery dates"></ul>
+        </div>
       </div>
       <div id="map-right" class="map"></div>
     </div>
   </div>
 
   <!-- Shared Map Detail Overlay Toggles -->
-  <div class="overlay-controls">
-    <label>
+  <div class="overlay-controls" role="group" aria-label="Map overlays">
+    <label class="toggle-chip">
       <input type="checkbox" id="toggle-places" checked />
-      Places &amp; Boundaries
+      <svg class="toggle-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+        <circle cx="12" cy="10" r="3"></circle>
+      </svg>
+      <span>Places &amp; Boundaries</span>
+      <span class="toggle-switch" aria-hidden="true"></span>
     </label>
-    <label>
+    <label class="toggle-chip">
       <input type="checkbox" id="toggle-roads" checked />
-      Roads &amp; Streets
+      <svg class="toggle-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 19L9 5"></path>
+        <path d="M20 19L15 5"></path>
+        <line x1="12" y1="6" x2="12" y2="9"></line>
+        <line x1="12" y1="12" x2="12" y2="15"></line>
+        <line x1="12" y1="18" x2="12" y2="20"></line>
+      </svg>
+      <span>Roads &amp; Streets</span>
+      <span class="toggle-switch" aria-hidden="true"></span>
     </label>
   </div>
 
@@ -145,29 +826,171 @@
       zIndex: 2
     }).addTo(mapRight);
 
-    // Populate dropdown selectors
-    const leftSelect = document.getElementById("left-year");
-    const rightSelect = document.getElementById("right-year");
+    // Custom glassmorphic year dropdowns
+    const dropdownControllers = [];
 
-    waybackReleases.forEach((rel, idx) => {
-      leftSelect.add(new Option(rel.label, rel.id, idx === 0, idx === 0));
-      rightSelect.add(new Option(rel.label, rel.id, rel.id === "latest", rel.id === "latest"));
-    });
+    function closeAllYearDropdowns(except = null) {
+      dropdownControllers.forEach((ctrl) => {
+        if (ctrl !== except) ctrl.close();
+      });
+    }
 
-    leftSelect.addEventListener("change", (e) => {
+    function createYearDropdown(rootId, initialId, onChange) {
+      const root = document.getElementById(rootId);
+      const trigger = root.querySelector(".custom-select-trigger");
+      const valueLabel = root.querySelector(".select-value-label");
+      const menu = root.querySelector(".custom-select-menu");
+
+      let selectedId = String(initialId);
+      let focusedIdx = -1;
+      const optionEls = [];
+
+      const checkSvg =
+        '<svg class="option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+      function updateUI() {
+        const current = waybackReleases.find((r) => String(r.id) === selectedId) || waybackReleases[0];
+        valueLabel.textContent = current.label;
+        optionEls.forEach((el, idx) => {
+          const isSelected = String(waybackReleases[idx].id) === selectedId;
+          el.classList.toggle("selected", isSelected);
+          el.setAttribute("aria-selected", String(isSelected));
+        });
+      }
+
+      function setFocusIndex(idx) {
+        focusedIdx = idx;
+        optionEls.forEach((el, i) => {
+          el.classList.toggle("focused", i === idx);
+        });
+      }
+
+      function open() {
+        closeAllYearDropdowns(controller);
+        if (typeof closeSuggestions === "function") closeSuggestions();
+        root.classList.add("open");
+        trigger.setAttribute("aria-expanded", "true");
+        const selectedIdx = waybackReleases.findIndex((r) => String(r.id) === selectedId);
+        setFocusIndex(selectedIdx >= 0 ? selectedIdx : 0);
+      }
+
+      function close() {
+        root.classList.remove("open");
+        trigger.setAttribute("aria-expanded", "false");
+        setFocusIndex(-1);
+      }
+
+      function selectByIndex(idx) {
+        const rel = waybackReleases[idx];
+        if (!rel) return;
+        const nextId = String(rel.id);
+        if (nextId !== selectedId) {
+          selectedId = nextId;
+          updateUI();
+          onChange(rel.id);
+        }
+        close();
+      }
+
+      waybackReleases.forEach((rel, idx) => {
+        const li = document.createElement("li");
+        li.className = "custom-select-option";
+        li.setAttribute("role", "option");
+
+        const labelWrap = document.createElement("span");
+        labelWrap.className = "option-label-wrap";
+
+        const textSpan = document.createElement("span");
+        textSpan.textContent = rel.label;
+        labelWrap.appendChild(textSpan);
+
+        if (rel.id === "latest") {
+          const livePill = document.createElement("span");
+          livePill.className = "option-live-pill";
+          livePill.textContent = "Live";
+          labelWrap.appendChild(livePill);
+        }
+
+        li.appendChild(labelWrap);
+        li.insertAdjacentHTML("beforeend", checkSvg);
+
+        li.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectByIndex(idx);
+          trigger.focus();
+        });
+        li.addEventListener("mouseenter", () => setFocusIndex(idx));
+
+        menu.appendChild(li);
+        optionEls.push(li);
+      });
+
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (root.classList.contains("open")) {
+          close();
+        } else {
+          open();
+        }
+      });
+
+      trigger.addEventListener("keydown", (e) => {
+        const isOpen = root.classList.contains("open");
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (!isOpen) {
+            open();
+          } else {
+            setFocusIndex((focusedIdx + 1) % waybackReleases.length);
+          }
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (!isOpen) {
+            open();
+          } else {
+            setFocusIndex((focusedIdx - 1 + waybackReleases.length) % waybackReleases.length);
+          }
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (!isOpen) {
+            open();
+          } else if (focusedIdx >= 0) {
+            selectByIndex(focusedIdx);
+          }
+        } else if (e.key === "Escape" && isOpen) {
+          e.preventDefault();
+          close();
+        }
+      });
+
+      const controller = { root, open, close };
+      dropdownControllers.push(controller);
+      updateUI();
+      return controller;
+    }
+
+    createYearDropdown("left-year-dropdown", waybackReleases[0].id, (releaseId) => {
       mapLeft.removeLayer(leftLayer);
-      leftLayer = L.tileLayer(getTileUrl(e.target.value), {
+      leftLayer = L.tileLayer(getTileUrl(releaseId), {
         maxZoom: 19,
-        attribution: getAttribution(e.target.value)
+        attribution: getAttribution(releaseId)
       }).addTo(mapLeft);
     });
 
-    rightSelect.addEventListener("change", (e) => {
+    createYearDropdown("right-year-dropdown", "latest", (releaseId) => {
       mapRight.removeLayer(rightLayer);
-      rightLayer = L.tileLayer(getTileUrl(e.target.value), {
+      rightLayer = L.tileLayer(getTileUrl(releaseId), {
         maxZoom: 19,
-        attribution: getAttribution(e.target.value)
+        attribution: getAttribution(releaseId)
       }).addTo(mapRight);
+    });
+
+    document.addEventListener("click", (e) => {
+      dropdownControllers.forEach((ctrl) => {
+        if (!ctrl.root.contains(e.target)) {
+          ctrl.close();
+        }
+      });
     });
 
     // Toggle reference overlays on both panes
@@ -197,6 +1020,438 @@
 
     mapLeft.on("move", () => syncMaps(mapLeft, mapRight));
     mapRight.on("move", () => syncMaps(mapRight, mapLeft));
+
+    // Location Search with Autocomplete Suggestions
+    const searchContainer = document.getElementById("search-container");
+    const searchInput = document.getElementById("location-search");
+    const searchClear = document.getElementById("search-clear");
+    const suggestionsList = document.getElementById("search-suggestions");
+
+    let debounceTimer = null;
+    let activeController = null;
+    let currentSuggestions = [];
+    let lastFetchedQuery = "";
+    let activeIndex = -1;
+    let leftSearchMarker = null;
+    let rightSearchMarker = null;
+
+    function clearSearchMarkers() {
+      if (leftSearchMarker) {
+        mapLeft.removeLayer(leftSearchMarker);
+        leftSearchMarker = null;
+      }
+      if (rightSearchMarker) {
+        mapRight.removeLayer(rightSearchMarker);
+        rightSearchMarker = null;
+      }
+    }
+
+    function setSearchMarkers(lat, lon, label) {
+      clearSearchMarkers();
+      const markerStyle = {
+        radius: 7,
+        color: "#ffffff",
+        weight: 2.5,
+        fillColor: "#38bdf8",
+        fillOpacity: 0.95
+      };
+      leftSearchMarker = L.circleMarker([lat, lon], markerStyle)
+        .addTo(mapLeft)
+        .bindTooltip(label, { direction: "top", offset: [0, -8] });
+      rightSearchMarker = L.circleMarker([lat, lon], markerStyle)
+        .addTo(mapRight)
+        .bindTooltip(label, { direction: "top", offset: [0, -8] });
+    }
+
+    function parseCoordinates(query) {
+      const match = query.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+      if (!match) return null;
+      const lat = Number(match[1]);
+      const lon = Number(match[2]);
+      if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        return null;
+      }
+      return {
+        primary: `${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+        secondary: "Go to coordinates",
+        fullLabel: `${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+        lat,
+        lon,
+        bounds: null
+      };
+    }
+
+    function normalizeExtent(coords) {
+      if (!Array.isArray(coords) || coords.length !== 4) return null;
+      const nums = coords.map(Number);
+      if (nums.some(Number.isNaN)) return null;
+      return nums;
+    }
+
+    function formatPhotonResults(features) {
+      const seen = new Set();
+      const results = [];
+
+      for (const feature of features || []) {
+        const coords = feature?.geometry?.coordinates;
+        const props = feature?.properties || {};
+        if (!Array.isArray(coords) || coords.length < 2) continue;
+
+        const lon = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
+
+        const streetLine = [props.housenumber, props.street].filter(Boolean).join(" ");
+        const primary = props.name || streetLine || props.city || props.county || props.state || props.country;
+        if (!primary) continue;
+
+        const secondaryParts = [
+          props.name && streetLine ? streetLine : null,
+          props.district,
+          props.city,
+          props.county,
+          props.state,
+          props.country
+        ].filter((part, idx, arr) => part && part !== primary && arr.indexOf(part) === idx);
+
+        const secondary = secondaryParts.join(", ");
+        const dedupeKey = `${primary.toLowerCase()}|${secondary.toLowerCase()}|${lat.toFixed(3)},${lon.toFixed(3)}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+
+        let bounds = null;
+        const ext = normalizeExtent(props.extent);
+        if (ext) {
+          const west = Math.min(ext[0], ext[2]);
+          const east = Math.max(ext[0], ext[2]);
+          const south = Math.min(ext[1], ext[3]);
+          const north = Math.max(ext[1], ext[3]);
+          if (Math.abs(north - south) >= 0.001 || Math.abs(east - west) >= 0.001) {
+            bounds = [[south, west], [north, east]];
+          }
+        }
+
+        results.push({
+          primary,
+          secondary,
+          fullLabel: secondary ? `${primary}, ${secondary}` : primary,
+          lat,
+          lon,
+          bounds
+        });
+      }
+      return results;
+    }
+
+    function formatNominatimResults(items) {
+      const seen = new Set();
+      const results = [];
+
+      for (const item of items || []) {
+        const lat = Number(item.lat);
+        const lon = Number(item.lon);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
+
+        const parts = (item.display_name || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const primary = item.name || parts[0];
+        if (!primary) continue;
+
+        const secondary = parts.slice(parts[0] === primary ? 1 : 0, 5).join(", ");
+        const dedupeKey = `${primary.toLowerCase()}|${secondary.toLowerCase()}|${lat.toFixed(3)},${lon.toFixed(3)}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+
+        let bounds = null;
+        const bb = normalizeExtent(item.boundingbox);
+        if (bb) {
+          const south = Math.min(bb[0], bb[1]);
+          const north = Math.max(bb[0], bb[1]);
+          const west = Math.min(bb[2], bb[3]);
+          const east = Math.max(bb[2], bb[3]);
+          if (Math.abs(north - south) >= 0.001 || Math.abs(east - west) >= 0.001) {
+            bounds = [[south, west], [north, east]];
+          }
+        }
+
+        results.push({
+          primary,
+          secondary,
+          fullLabel: secondary ? `${primary}, ${secondary}` : primary,
+          lat,
+          lon,
+          bounds
+        });
+      }
+      return results;
+    }
+
+    async function fetchLocationSuggestions(query, signal) {
+      const encoded = encodeURIComponent(query);
+
+      // Primary: Photon (fast OpenStreetMap autocomplete)
+      try {
+        const res = await fetch(`https://photon.komoot.io/api/?q=${encoded}&limit=6`, { signal });
+        if (res.ok) {
+          const data = await res.json();
+          const formatted = formatPhotonResults(data.features);
+          if (formatted.length > 0) return formatted;
+        }
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+      }
+
+      // Fallback: OpenStreetMap Nominatim
+      const nomRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encoded}`,
+        { signal }
+      );
+      if (!nomRes.ok) {
+        throw new Error(`Search failed (${nomRes.status})`);
+      }
+      const nomData = await nomRes.json();
+      return formatNominatimResults(nomData);
+    }
+
+    function openSuggestions() {
+      closeAllYearDropdowns();
+      suggestionsList.classList.add("open");
+      searchInput.setAttribute("aria-expanded", "true");
+    }
+
+    function closeSuggestions() {
+      suggestionsList.classList.remove("open");
+      searchInput.setAttribute("aria-expanded", "false");
+      activeIndex = -1;
+    }
+
+    function renderStatus(message) {
+      currentSuggestions = [];
+      activeIndex = -1;
+      suggestionsList.innerHTML = "";
+      const li = document.createElement("li");
+      li.className = "search-status";
+      li.textContent = message;
+      suggestionsList.appendChild(li);
+      openSuggestions();
+    }
+
+    function renderSuggestions(items) {
+      currentSuggestions = items;
+      activeIndex = -1;
+      suggestionsList.innerHTML = "";
+
+      if (items.length === 0) {
+        renderStatus("No locations found");
+        return;
+      }
+
+      const pinIconSvg =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
+
+      items.forEach((item, index) => {
+        const li = document.createElement("li");
+        li.className = "search-suggestion-item";
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", "false");
+
+        const pinWrap = document.createElement("span");
+        pinWrap.className = "suggestion-pin";
+        pinWrap.innerHTML = pinIconSvg;
+        li.appendChild(pinWrap);
+
+        const textWrap = document.createElement("div");
+        textWrap.className = "suggestion-text";
+
+        const primaryEl = document.createElement("span");
+        primaryEl.className = "suggestion-primary";
+        primaryEl.textContent = item.primary;
+        textWrap.appendChild(primaryEl);
+
+        if (item.secondary) {
+          const secondaryEl = document.createElement("span");
+          secondaryEl.className = "suggestion-secondary";
+          secondaryEl.textContent = item.secondary;
+          textWrap.appendChild(secondaryEl);
+        }
+
+        li.appendChild(textWrap);
+
+        li.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          selectLocation(item);
+        });
+
+        li.addEventListener("mouseenter", () => {
+          setActiveSuggestion(index);
+        });
+
+        suggestionsList.appendChild(li);
+      });
+
+      openSuggestions();
+    }
+
+    function setActiveSuggestion(index) {
+      const items = suggestionsList.querySelectorAll(".search-suggestion-item");
+      if (items.length === 0) return;
+
+      items.forEach((el, idx) => {
+        const isActive = idx === index;
+        el.classList.toggle("active", isActive);
+        el.setAttribute("aria-selected", String(isActive));
+      });
+
+      activeIndex = index;
+      if (index >= 0 && items[index]) {
+        items[index].scrollIntoView({ block: "nearest" });
+      }
+    }
+
+    function selectLocation(location) {
+      clearTimeout(debounceTimer);
+      if (activeController) activeController.abort();
+      searchContainer.classList.remove("loading");
+      searchInput.value = location.fullLabel;
+      searchClear.classList.add("visible");
+      closeSuggestions();
+
+      if (location.bounds) {
+        mapLeft.fitBounds(location.bounds, { maxZoom: 16, padding: [40, 40], animate: false });
+      } else {
+        mapLeft.setView([location.lat, location.lon], 16, { animate: false });
+      }
+      syncMaps(mapLeft, mapRight);
+      setSearchMarkers(location.lat, location.lon, location.primary);
+    }
+
+    async function runSearch(query, autoSelectFirst = false) {
+      const trimmed = query.trim();
+      if (!trimmed) {
+        closeSuggestions();
+        return;
+      }
+
+      const coordResult = parseCoordinates(trimmed);
+      if (coordResult) {
+        lastFetchedQuery = trimmed;
+        if (autoSelectFirst) {
+          selectLocation(coordResult);
+        } else {
+          renderSuggestions([coordResult]);
+        }
+        return;
+      }
+
+      if (trimmed.length < 2) {
+        lastFetchedQuery = "";
+        closeSuggestions();
+        return;
+      }
+
+      if (activeController) {
+        activeController.abort();
+      }
+      activeController = new AbortController();
+      const { signal } = activeController;
+      searchContainer.classList.add("loading");
+
+      try {
+        const results = await fetchLocationSuggestions(trimmed, signal);
+        if (signal.aborted) return;
+
+        lastFetchedQuery = trimmed;
+        if (autoSelectFirst && results.length > 0) {
+          selectLocation(results[0]);
+        } else {
+          renderSuggestions(results);
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        renderStatus("Search unavailable. Try coordinates (e.g. 12.9716, 77.5946).");
+      } finally {
+        if (activeController && activeController.signal === signal) {
+          searchContainer.classList.remove("loading");
+        }
+      }
+    }
+
+    searchInput.addEventListener("input", (e) => {
+      const value = e.target.value;
+      searchClear.classList.toggle("visible", value.length > 0);
+      clearTimeout(debounceTimer);
+
+      if (!value.trim()) {
+        if (activeController) activeController.abort();
+        searchContainer.classList.remove("loading");
+        currentSuggestions = [];
+        lastFetchedQuery = "";
+        closeSuggestions();
+        return;
+      }
+
+      activeIndex = -1;
+      debounceTimer = setTimeout(() => {
+        runSearch(value, false);
+      }, 300);
+    });
+
+    searchInput.addEventListener("keydown", (e) => {
+      const isOpen = suggestionsList.classList.contains("open");
+
+      if (e.key === "ArrowDown") {
+        if (currentSuggestions.length > 0) {
+          e.preventDefault();
+          if (!isOpen) openSuggestions();
+          const next = activeIndex < currentSuggestions.length - 1 ? activeIndex + 1 : 0;
+          setActiveSuggestion(next);
+        }
+      } else if (e.key === "ArrowUp") {
+        if (currentSuggestions.length > 0) {
+          e.preventDefault();
+          if (!isOpen) openSuggestions();
+          const prev = activeIndex > 0 ? activeIndex - 1 : currentSuggestions.length - 1;
+          setActiveSuggestion(prev);
+        }
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(debounceTimer);
+        const queryMatchesSuggestions = searchInput.value.trim() === lastFetchedQuery;
+        if (isOpen && currentSuggestions.length > 0 && (activeIndex >= 0 || queryMatchesSuggestions)) {
+          const chosen = currentSuggestions[activeIndex >= 0 ? activeIndex : 0];
+          selectLocation(chosen);
+        } else {
+          runSearch(searchInput.value, true);
+        }
+      } else if (e.key === "Escape") {
+        closeSuggestions();
+        searchInput.blur();
+      }
+    });
+
+    searchInput.addEventListener("focus", () => {
+      if (currentSuggestions.length > 0) {
+        openSuggestions();
+      }
+    });
+
+    searchClear.addEventListener("click", () => {
+      clearTimeout(debounceTimer);
+      if (activeController) activeController.abort();
+      searchContainer.classList.remove("loading");
+      searchInput.value = "";
+      searchClear.classList.remove("visible");
+      currentSuggestions = [];
+      lastFetchedQuery = "";
+      closeSuggestions();
+      clearSearchMarkers();
+      searchInput.focus();
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!searchContainer.contains(e.target)) {
+        closeSuggestions();
+      }
+    });
   </script>
 </body>
 </html>
