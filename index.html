@@ -186,6 +186,10 @@
       top: calc(100% + 10px);
       right: 0;
       min-width: 196px;
+      max-height: min(320px, 50dvh);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
       list-style: none;
       margin: 0;
       padding: 5px;
@@ -201,6 +205,13 @@
       transform-origin: top right;
       transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.16s ease;
       z-index: 1010;
+    }
+    .custom-select-menu::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-select-menu::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
     }
     .custom-select.open .custom-select-menu {
       opacity: 1;
@@ -355,6 +366,56 @@
     .toggle-chip:has(input:checked) .toggle-switch::after {
       transform: translateX(12px);
       background: #fff;
+    }
+    .overlay-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+    .gmaps-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      touch-action: manipulation;
+      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+    }
+    .gmaps-btn:hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent-border);
+      color: #fff;
+    }
+    .gmaps-btn:active {
+      transform: scale(0.97);
+    }
+    .gmaps-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+    }
+    .gmaps-icon {
+      width: 14px;
+      height: 14px;
+      color: var(--accent-emerald);
+      flex-shrink: 0;
+    }
+    .gmaps-ext-icon {
+      width: 12px;
+      height: 12px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .gmaps-btn:hover .gmaps-ext-icon {
+      color: var(--accent);
     }
 
     /* Location Search Box */
@@ -726,6 +787,11 @@
         font-size: 12.5px;
         gap: 7px;
       }
+      .gmaps-btn {
+        padding: 8px 11px;
+        font-size: 12.5px;
+        gap: 6px;
+      }
     }
 
     /* Hide +/- zoom buttons on small touchscreens where pinch-to-zoom is native */
@@ -736,7 +802,7 @@
     }
 
     /* Compact overlay labels on very narrow phones */
-    @media (max-width: 440px) {
+    @media (max-width: 480px) {
       .chip-label--full {
         display: none;
       }
@@ -744,8 +810,17 @@
         display: inline;
       }
       .toggle-chip {
-        padding: 8px 12px;
-        font-size: 13px;
+        padding: 8px 10px;
+        font-size: 12.5px;
+        gap: 6px;
+      }
+      .gmaps-btn {
+        padding: 8px 10px;
+        font-size: 12.5px;
+        gap: 5px;
+      }
+      .overlay-divider {
+        margin: 0;
       }
     }
   </style>
@@ -874,19 +949,51 @@
       <span class="chip-label--short">Roads</span>
       <span class="toggle-switch" aria-hidden="true"></span>
     </label>
+    <span class="overlay-divider" aria-hidden="true"></span>
+    <a
+      id="open-gmaps"
+      class="gmaps-btn"
+      href="https://www.google.com/maps/@12.971600,77.594600,16z/data=!3m1!1e3"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Open current view in Google Maps Satellite"
+    >
+      <svg class="gmaps-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="2" y1="12" x2="22" y2="12"></line>
+        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+      </svg>
+      <span class="chip-label--full">Google Maps</span>
+      <span class="chip-label--short">Maps</span>
+      <svg class="gmaps-ext-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+        <polyline points="15 3 21 3 21 9"></polyline>
+        <line x1="10" y1="14" x2="21" y2="3"></line>
+      </svg>
+    </a>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // Esri Wayback Release IDs mapped to publication dates
-    // Full list of release IDs can be fetched dynamically from Esri's Wayback config JSON
-    const waybackReleases = [
+    // Verified Esri Wayback releases (refreshed dynamically from Esri's config JSON on load)
+    const WAYBACK_CONFIG_URL =
+      "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json";
+    const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    let waybackReleases = [
       { label: "2014 (Feb)", id: 10 },
-      { label: "2016 (Jun)", id: 3515 },
-      { label: "2018 (Jun)", id: 13161 },
-      { label: "2020 (Jun)", id: 23001 },
-      { label: "2022 (Jun)", id: 41468 },
-      { label: "2024 (Jun)", id: 25982 },
+      { label: "2015 (Jun)", id: 11952 },
+      { label: "2016 (Jun)", id: 11509 },
+      { label: "2017 (Jun)", id: 4073 },
+      { label: "2018 (Jun)", id: 8249 },
+      { label: "2019 (Jun)", id: 645 },
+      { label: "2020 (Jun)", id: 11135 },
+      { label: "2021 (Jun)", id: 13534 },
+      { label: "2022 (Jun)", id: 4905 },
+      { label: "2023 (Jun)", id: 25982 },
+      { label: "2024 (Jun)", id: 12428 },
+      { label: "2025 (Jun)", id: 48925 },
+      { label: "2026 (Jun)", id: 32246 },
       { label: "Latest (Current)", id: "latest" }
     ];
 
@@ -906,6 +1013,90 @@
       return releaseId === "latest" ? "Esri World Imagery" : "Esri Wayback";
     }
 
+    // Tile layer that tries native high-zoom tiles first and seamlessly upscales
+    // parent tiles if Esri returns 404 at high zoom levels in rural/town areas.
+    const FallbackTileLayer = L.TileLayer.extend({
+      createTile(coords, done) {
+        const tileSize = this.getTileSize();
+        const tile = document.createElement("div");
+        tile.style.overflow = "hidden";
+
+        const img = document.createElement("img");
+        img.alt = "";
+        img.setAttribute("role", "presentation");
+        img.style.position = "absolute";
+        img.style.left = "0";
+        img.style.top = "0";
+        img.style.maxWidth = "none";
+        img.style.maxHeight = "none";
+        tile.appendChild(img);
+        tile._img = img;
+
+        const worldTiles = Math.pow(2, coords.z);
+        const wrappedX = ((coords.x % worldTiles) + worldTiles) % worldTiles;
+        const minFallbackZ = Math.max(0, coords.z - 4);
+        let currentZ = coords.z;
+
+        const loadAtZoom = (z) => {
+          currentZ = z;
+          if (z === coords.z) {
+            img.style.width = `${tileSize.x}px`;
+            img.style.height = `${tileSize.y}px`;
+            img.style.transform = "";
+            img.src = L.Util.template(this._url, { z: coords.z, x: wrappedX, y: coords.y });
+          } else {
+            const dz = coords.z - z;
+            const scale = Math.pow(2, dz);
+            const parentX = Math.floor(wrappedX / scale);
+            const parentY = Math.floor(coords.y / scale);
+            const offsetX = (wrappedX - parentX * scale) * tileSize.x;
+            const offsetY = (coords.y - parentY * scale) * tileSize.y;
+
+            img.style.width = `${tileSize.x * scale}px`;
+            img.style.height = `${tileSize.y * scale}px`;
+            img.style.transform = `translate3d(${-offsetX}px, ${-offsetY}px, 0)`;
+            img.src = L.Util.template(this._url, { z, x: parentX, y: parentY });
+          }
+        };
+
+        img.onload = () => {
+          img.onload = null;
+          img.onerror = null;
+          done(null, tile);
+        };
+
+        img.onerror = () => {
+          if (currentZ > minFallbackZ) {
+            loadAtZoom(currentZ - 1);
+          } else {
+            img.onload = null;
+            img.onerror = null;
+            done(new Error("Tile failed to load"), tile);
+          }
+        };
+
+        loadAtZoom(coords.z);
+        return tile;
+      },
+
+      _removeTile(key) {
+        const tile = this._tiles[key];
+        if (tile && tile.el && tile.el._img) {
+          tile.el._img.onload = null;
+          tile.el._img.onerror = null;
+          tile.el._img.src = "";
+        }
+        return L.TileLayer.prototype._removeTile.call(this, key);
+      }
+    });
+
+    function createSatelliteLayer(releaseId) {
+      return new FallbackTileLayer(getTileUrl(releaseId), {
+        maxZoom: 19,
+        attribution: getAttribution(releaseId)
+      });
+    }
+
     // Starting coordinates (Example: Bengaluru)
     const startCenter = [12.9716, 77.5946];
     const startZoom = 16;
@@ -922,14 +1113,8 @@
     createLabelsPane(mapLeft);
     createLabelsPane(mapRight);
 
-    let leftLayer = L.tileLayer(getTileUrl(waybackReleases[0].id), {
-      maxZoom: 19,
-      attribution: getAttribution(waybackReleases[0].id)
-    }).addTo(mapLeft);
-    let rightLayer = L.tileLayer(getTileUrl("latest"), {
-      maxZoom: 19,
-      attribution: getAttribution("latest")
-    }).addTo(mapRight);
+    let leftLayer = createSatelliteLayer(waybackReleases[0].id).addTo(mapLeft);
+    let rightLayer = createSatelliteLayer("latest").addTo(mapRight);
 
     // Reference overlays: roads & street names, plus place labels & boundaries
     const leftRoads = L.tileLayer(REFERENCE_ROADS_URL, {
@@ -973,7 +1158,7 @@
 
       let selectedId = String(initialId);
       let focusedIdx = -1;
-      const optionEls = [];
+      let optionEls = [];
 
       const checkSvg =
         '<svg class="option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
@@ -1002,6 +1187,9 @@
         trigger.setAttribute("aria-expanded", "true");
         const selectedIdx = waybackReleases.findIndex((r) => String(r.id) === selectedId);
         setFocusIndex(selectedIdx >= 0 ? selectedIdx : 0);
+        if (selectedIdx >= 0 && optionEls[selectedIdx]) {
+          optionEls[selectedIdx].scrollIntoView({ block: "nearest" });
+        }
       }
 
       function close() {
@@ -1022,38 +1210,45 @@
         close();
       }
 
-      waybackReleases.forEach((rel, idx) => {
-        const li = document.createElement("li");
-        li.className = "custom-select-option";
-        li.setAttribute("role", "option");
+      function renderOptions() {
+        menu.innerHTML = "";
+        optionEls = [];
 
-        const labelWrap = document.createElement("span");
-        labelWrap.className = "option-label-wrap";
+        waybackReleases.forEach((rel, idx) => {
+          const li = document.createElement("li");
+          li.className = "custom-select-option";
+          li.setAttribute("role", "option");
 
-        const textSpan = document.createElement("span");
-        textSpan.textContent = rel.label;
-        labelWrap.appendChild(textSpan);
+          const labelWrap = document.createElement("span");
+          labelWrap.className = "option-label-wrap";
 
-        if (rel.id === "latest") {
-          const livePill = document.createElement("span");
-          livePill.className = "option-live-pill";
-          livePill.textContent = "Live";
-          labelWrap.appendChild(livePill);
-        }
+          const textSpan = document.createElement("span");
+          textSpan.textContent = rel.label;
+          labelWrap.appendChild(textSpan);
 
-        li.appendChild(labelWrap);
-        li.insertAdjacentHTML("beforeend", checkSvg);
+          if (rel.id === "latest") {
+            const livePill = document.createElement("span");
+            livePill.className = "option-live-pill";
+            livePill.textContent = "Live";
+            labelWrap.appendChild(livePill);
+          }
 
-        li.addEventListener("click", (e) => {
-          e.stopPropagation();
-          selectByIndex(idx);
-          trigger.focus();
+          li.appendChild(labelWrap);
+          li.insertAdjacentHTML("beforeend", checkSvg);
+
+          li.addEventListener("click", (e) => {
+            e.stopPropagation();
+            selectByIndex(idx);
+            trigger.focus();
+          });
+          li.addEventListener("mouseenter", () => setFocusIndex(idx));
+
+          menu.appendChild(li);
+          optionEls.push(li);
         });
-        li.addEventListener("mouseenter", () => setFocusIndex(idx));
 
-        menu.appendChild(li);
-        optionEls.push(li);
-      });
+        updateUI();
+      }
 
       trigger.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1093,27 +1288,79 @@
         }
       });
 
-      const controller = { root, open, close };
+      const controller = { root, open, close, refresh: renderOptions };
       dropdownControllers.push(controller);
-      updateUI();
+      renderOptions();
       return controller;
     }
 
     createYearDropdown("left-year-dropdown", waybackReleases[0].id, (releaseId) => {
       mapLeft.removeLayer(leftLayer);
-      leftLayer = L.tileLayer(getTileUrl(releaseId), {
-        maxZoom: 19,
-        attribution: getAttribution(releaseId)
-      }).addTo(mapLeft);
+      leftLayer = createSatelliteLayer(releaseId).addTo(mapLeft);
     });
 
     createYearDropdown("right-year-dropdown", "latest", (releaseId) => {
       mapRight.removeLayer(rightLayer);
-      rightLayer = L.tileLayer(getTileUrl(releaseId), {
-        maxZoom: 19,
-        attribution: getAttribution(releaseId)
-      }).addTo(mapRight);
+      rightLayer = createSatelliteLayer(releaseId).addTo(mapRight);
     });
+
+    // Dynamically refresh release list from Esri's live Wayback catalog (1 per year + earliest & newest)
+    function parseWaybackCatalog(config) {
+      const entries = Object.entries(config || {})
+        .map(([id, item]) => {
+          const match = item?.itemTitle?.match(/(\d{4})-(\d{2})-(\d{2})/);
+          if (!match) return null;
+          return {
+            id: Number(id),
+            year: Number(match[1]),
+            month: Number(match[2]),
+            date: match[0]
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      if (entries.length === 0) return null;
+
+      const byYear = new Map();
+      for (const entry of entries) {
+        const existing = byYear.get(entry.year);
+        if (!existing) {
+          byYear.set(entry.year, entry);
+        } else if (entry.year === entries[0].year) {
+          // Keep earliest available snapshot for the starting year (2014 Feb)
+          if (entry.date < existing.date) byYear.set(entry.year, entry);
+        } else if (Math.abs(entry.month - 6) < Math.abs(existing.month - 6)) {
+          byYear.set(entry.year, entry);
+        }
+      }
+
+      const selected = Array.from(byYear.values()).sort((a, b) => a.date.localeCompare(b.date));
+      const newest = entries[entries.length - 1];
+      if (newest && !selected.some((r) => r.id === newest.id)) {
+        selected.push(newest);
+      }
+
+      const formatted = selected.map((r) => ({
+        label: `${r.year} (${MONTH_NAMES[r.month - 1]})`,
+        id: r.id
+      }));
+      formatted.push({ label: "Latest (Current)", id: "latest" });
+      return formatted;
+    }
+
+    fetch(WAYBACK_CONFIG_URL)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => {
+        const updated = parseWaybackCatalog(cfg);
+        if (updated && updated.length > 1) {
+          waybackReleases = updated;
+          dropdownControllers.forEach((ctrl) => ctrl.refresh());
+        }
+      })
+      .catch(() => {
+        // Keep verified built-in release list on network error
+      });
 
     document.addEventListener("click", (e) => {
       dropdownControllers.forEach((ctrl) => {
@@ -1150,6 +1397,18 @@
 
     mapLeft.on("move", () => syncMaps(mapLeft, mapRight));
     mapRight.on("move", () => syncMaps(mapRight, mapLeft));
+
+    // Keep "Open in Google Maps" link synced with current map center & zoom
+    const openGmapsLink = document.getElementById("open-gmaps");
+    function updateGmapsLink() {
+      const c = mapLeft.getCenter();
+      const z = Math.round(mapLeft.getZoom());
+      openGmapsLink.href = `https://www.google.com/maps/@${c.lat.toFixed(6)},${c.lng.toFixed(6)},${z}z/data=!3m1!1e3`;
+    }
+    mapLeft.on("moveend zoomend", updateGmapsLink);
+    openGmapsLink.addEventListener("mouseenter", updateGmapsLink);
+    openGmapsLink.addEventListener("click", updateGmapsLink);
+    updateGmapsLink();
 
     // Keep Leaflet panes sized and aligned on mobile orientation/resize changes
     let resizeRaf = null;
