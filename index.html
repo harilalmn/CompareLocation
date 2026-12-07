@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Dual-Window Historical Satellite Comparison</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
@@ -36,7 +36,14 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    .container { position: relative; display: flex; height: 100vh; width: 100vw; }
+    .container {
+      position: relative;
+      display: flex;
+      height: 100vh;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+    }
     .container::after {
       content: "";
       position: absolute;
@@ -55,9 +62,15 @@
     .pane {
       position: relative;
       flex: 1;
+      min-width: 0;
+      min-height: 0;
       height: 100%;
     }
     .map { width: 100%; height: 100%; background: #0f172a; }
+    .badge-text--mobile,
+    .chip-label--short {
+      display: none;
+    }
 
     /* Year Picker Controls */
     .controls {
@@ -604,22 +617,135 @@
       border-top-color: var(--glass-bg-strong);
     }
 
-    /* Prevent overlap between centered search box and pane year controls on narrower screens */
+    /* Touch ergonomics */
+    .custom-select-trigger,
+    .custom-select-option,
+    .toggle-chip,
+    .search-clear,
+    .search-suggestion-item {
+      touch-action: manipulation;
+    }
+
+    /* Prevent overlap between centered search box and pane year controls on medium screens */
     @media (max-width: 1180px) {
       .controls {
         top: 68px;
       }
     }
-    @media (max-width: 640px) {
+
+    /* Mobile layout: stacked top/bottom maps, safe areas, touch-friendly controls */
+    @media (max-width: 768px) {
+      .container {
+        flex-direction: column;
+      }
+      .container::after {
+        top: 50%;
+        bottom: auto;
+        left: 0;
+        right: 0;
+        width: auto;
+        height: 4px;
+        transform: translateY(-50%);
+      }
+      .pane {
+        width: 100%;
+        height: 50%;
+      }
+
+      .badge-text--desktop {
+        display: none;
+      }
+      .badge-text--mobile {
+        display: inline;
+      }
+
+      .search-container {
+        top: calc(10px + env(safe-area-inset-top));
+        width: calc(100vw - 24px);
+      }
+      .search-box {
+        padding: 8px 10px 8px 14px;
+      }
+      .search-input {
+        font-size: 16px;
+      }
+      .search-clear {
+        width: 28px;
+        height: 28px;
+        font-size: 18px;
+      }
+      .search-suggestions {
+        max-height: 44dvh;
+      }
+      .search-suggestion-item {
+        padding: 11px 10px;
+        min-height: 46px;
+      }
+
+      .controls {
+        left: auto;
+        right: 12px;
+        transform: none;
+      }
+      .pane:first-child .controls {
+        top: calc(64px + env(safe-area-inset-top));
+      }
+      .pane:last-child .controls {
+        top: 12px;
+      }
+      .custom-select-trigger {
+        padding: 7px 11px;
+        font-size: 13px;
+      }
+      .custom-select-menu {
+        max-height: min(260px, 34dvh);
+        overflow-y: auto;
+      }
+      .custom-select-option {
+        min-height: 42px;
+        padding: 10px 12px;
+      }
+
+      .leaflet-top.leaflet-left {
+        top: calc(60px + env(safe-area-inset-top));
+        left: 6px;
+      }
+      .leaflet-control-attribution {
+        font-size: 10px !important;
+        padding: 2px 6px !important;
+      }
+
       .overlay-controls {
-        bottom: 14px;
-        gap: 4px;
+        bottom: calc(14px + env(safe-area-inset-bottom));
+        max-width: calc(100vw - 20px);
+        gap: 5px;
         padding: 5px;
       }
       .toggle-chip {
-        padding: 6px 10px;
-        font-size: 12px;
-        gap: 6px;
+        padding: 8px 11px;
+        font-size: 12.5px;
+        gap: 7px;
+      }
+    }
+
+    /* Hide +/- zoom buttons on small touchscreens where pinch-to-zoom is native */
+    @media (max-width: 768px) and (pointer: coarse) {
+      .leaflet-control-zoom {
+        display: none;
+      }
+    }
+
+    /* Compact overlay labels on very narrow phones */
+    @media (max-width: 440px) {
+      .chip-label--full {
+        display: none;
+      }
+      .chip-label--short {
+        display: inline;
+      }
+      .toggle-chip {
+        padding: 8px 12px;
+        font-size: 13px;
       }
     }
   </style>
@@ -657,7 +783,8 @@
       <div class="controls">
         <span class="pane-badge">
           <span class="pane-dot pane-dot--left" aria-hidden="true"></span>
-          Left
+          <span class="badge-text--desktop">Left</span>
+          <span class="badge-text--mobile">Top</span>
         </span>
         <span class="controls-divider" aria-hidden="true"></span>
         <div class="custom-select" id="left-year-dropdown">
@@ -691,7 +818,8 @@
       <div class="controls">
         <span class="pane-badge">
           <span class="pane-dot pane-dot--right" aria-hidden="true"></span>
-          Right
+          <span class="badge-text--desktop">Right</span>
+          <span class="badge-text--mobile">Bottom</span>
         </span>
         <span class="controls-divider" aria-hidden="true"></span>
         <div class="custom-select" id="right-year-dropdown">
@@ -729,7 +857,8 @@
         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
         <circle cx="12" cy="10" r="3"></circle>
       </svg>
-      <span>Places &amp; Boundaries</span>
+      <span class="chip-label--full">Places &amp; Boundaries</span>
+      <span class="chip-label--short">Places</span>
       <span class="toggle-switch" aria-hidden="true"></span>
     </label>
     <label class="toggle-chip">
@@ -741,7 +870,8 @@
         <line x1="12" y1="12" x2="12" y2="15"></line>
         <line x1="12" y1="18" x2="12" y2="20"></line>
       </svg>
-      <span>Roads &amp; Streets</span>
+      <span class="chip-label--full">Roads &amp; Streets</span>
+      <span class="chip-label--short">Roads</span>
       <span class="toggle-switch" aria-hidden="true"></span>
     </label>
   </div>
@@ -1021,6 +1151,21 @@
     mapLeft.on("move", () => syncMaps(mapLeft, mapRight));
     mapRight.on("move", () => syncMaps(mapRight, mapLeft));
 
+    // Keep Leaflet panes sized and aligned on mobile orientation/resize changes
+    let resizeRaf = null;
+    function handleViewportResize() {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        mapLeft.invalidateSize({ animate: false });
+        mapRight.invalidateSize({ animate: false });
+        syncMaps(mapLeft, mapRight);
+      });
+    }
+    window.addEventListener("resize", handleViewportResize);
+    window.addEventListener("orientationchange", () => {
+      setTimeout(handleViewportResize, 150);
+    });
+
     // Location Search with Autocomplete Suggestions
     const searchContainer = document.getElementById("search-container");
     const searchInput = document.getElementById("location-search");
@@ -1278,6 +1423,9 @@
 
         li.addEventListener("mousedown", (e) => {
           e.preventDefault();
+        });
+
+        li.addEventListener("click", () => {
           selectLocation(item);
         });
 
@@ -1314,6 +1462,7 @@
       searchInput.value = location.fullLabel;
       searchClear.classList.add("visible");
       closeSuggestions();
+      searchInput.blur();
 
       if (location.bounds) {
         mapLeft.fitBounds(location.bounds, { maxZoom: 16, padding: [40, 40], animate: false });
