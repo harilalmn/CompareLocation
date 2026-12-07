@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dual-Window Historical Satellite Comparison</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body, html { margin: 0; padding: 0; height: 100%; font-family: system-ui, sans-serif; }
+    .container { display: flex; height: 100vh; width: 100vw; }
+    .pane { position: relative; flex: 1; height: 100%; border-right: 2px solid #222; }
+    .pane:last-child { border-right: none; }
+    .map { width: 100%; height: 100%; }
+    .controls {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 1000; background: rgba(20, 20, 20, 0.85); color: #fff;
+      padding: 8px 14px; border-radius: 8px; display: flex; gap: 8px; align-items: center;
+    }
+    .overlay-controls {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      z-index: 1001; background: rgba(20, 20, 20, 0.88); color: #fff;
+      padding: 8px 16px; border-radius: 999px; display: flex; gap: 16px; align-items: center;
+      font-size: 14px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(4px);
+    }
+    .overlay-controls label {
+      display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+    }
+    .overlay-controls input[type="checkbox"] {
+      accent-color: #4da3ff; cursor: pointer;
+    }
+    select { padding: 4px 8px; border-radius: 4px; border: none; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Left Map Window -->
+    <div class="pane">
+      <div class="controls">
+        <label for="left-year">Left View:</label>
+        <select id="left-year"></select>
+      </div>
+      <div id="map-left" class="map"></div>
+    </div>
+
+    <!-- Right Map Window -->
+    <div class="pane">
+      <div class="controls">
+        <label for="right-year">Right View:</label>
+        <select id="right-year"></select>
+      </div>
+      <div id="map-right" class="map"></div>
+    </div>
+  </div>
+
+  <!-- Shared Map Detail Overlay Toggles -->
+  <div class="overlay-controls">
+    <label>
+      <input type="checkbox" id="toggle-places" checked />
+      Places &amp; Boundaries
+    </label>
+    <label>
+      <input type="checkbox" id="toggle-roads" checked />
+      Roads &amp; Streets
+    </label>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Esri Wayback Release IDs mapped to publication dates
+    // Full list of release IDs can be fetched dynamically from Esri's Wayback config JSON
+    const waybackReleases = [
+      { label: "2014 (Feb)", id: 10 },
+      { label: "2016 (Jun)", id: 3515 },
+      { label: "2018 (Jun)", id: 13161 },
+      { label: "2020 (Jun)", id: 23001 },
+      { label: "2022 (Jun)", id: 41468 },
+      { label: "2024 (Jun)", id: 25982 },
+      { label: "Latest (Current)", id: "latest" }
+    ];
+
+    const REFERENCE_PLACES_URL =
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+    const REFERENCE_ROADS_URL =
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}";
+
+    function getTileUrl(releaseId) {
+      if (releaseId === "latest") {
+        return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+      }
+      return `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${releaseId}/{z}/{y}/{x}`;
+    }
+
+    function getAttribution(releaseId) {
+      return releaseId === "latest" ? "Esri World Imagery" : "Esri Wayback";
+    }
+
+    // Starting coordinates (Example: Bengaluru)
+    const startCenter = [12.9716, 77.5946];
+    const startZoom = 16;
+
+    const mapLeft = L.map("map-left").setView(startCenter, startZoom);
+    const mapRight = L.map("map-right", { zoomControl: false }).setView(startCenter, startZoom);
+
+    // Keep reference labels and boundaries in a dedicated pane above satellite imagery
+    function createLabelsPane(map) {
+      const pane = map.createPane("labels");
+      pane.style.zIndex = 450;
+      pane.style.pointerEvents = "none";
+    }
+    createLabelsPane(mapLeft);
+    createLabelsPane(mapRight);
+
+    let leftLayer = L.tileLayer(getTileUrl(waybackReleases[0].id), {
+      maxZoom: 19,
+      attribution: getAttribution(waybackReleases[0].id)
+    }).addTo(mapLeft);
+    let rightLayer = L.tileLayer(getTileUrl("latest"), {
+      maxZoom: 19,
+      attribution: getAttribution("latest")
+    }).addTo(mapRight);
+
+    // Reference overlays: roads & street names, plus place labels & boundaries
+    const leftRoads = L.tileLayer(REFERENCE_ROADS_URL, {
+      pane: "labels",
+      maxZoom: 19,
+      opacity: 0.85,
+      zIndex: 1
+    }).addTo(mapLeft);
+    const rightRoads = L.tileLayer(REFERENCE_ROADS_URL, {
+      pane: "labels",
+      maxZoom: 19,
+      opacity: 0.85,
+      zIndex: 1
+    }).addTo(mapRight);
+
+    const leftPlaces = L.tileLayer(REFERENCE_PLACES_URL, {
+      pane: "labels",
+      maxZoom: 19,
+      zIndex: 2
+    }).addTo(mapLeft);
+    const rightPlaces = L.tileLayer(REFERENCE_PLACES_URL, {
+      pane: "labels",
+      maxZoom: 19,
+      zIndex: 2
+    }).addTo(mapRight);
+
+    // Populate dropdown selectors
+    const leftSelect = document.getElementById("left-year");
+    const rightSelect = document.getElementById("right-year");
+
+    waybackReleases.forEach((rel, idx) => {
+      leftSelect.add(new Option(rel.label, rel.id, idx === 0, idx === 0));
+      rightSelect.add(new Option(rel.label, rel.id, rel.id === "latest", rel.id === "latest"));
+    });
+
+    leftSelect.addEventListener("change", (e) => {
+      mapLeft.removeLayer(leftLayer);
+      leftLayer = L.tileLayer(getTileUrl(e.target.value), {
+        maxZoom: 19,
+        attribution: getAttribution(e.target.value)
+      }).addTo(mapLeft);
+    });
+
+    rightSelect.addEventListener("change", (e) => {
+      mapRight.removeLayer(rightLayer);
+      rightLayer = L.tileLayer(getTileUrl(e.target.value), {
+        maxZoom: 19,
+        attribution: getAttribution(e.target.value)
+      }).addTo(mapRight);
+    });
+
+    // Toggle reference overlays on both panes
+    function bindOverlayToggle(checkboxId, leftOverlay, rightOverlay) {
+      document.getElementById(checkboxId).addEventListener("change", (e) => {
+        if (e.target.checked) {
+          leftOverlay.addTo(mapLeft);
+          rightOverlay.addTo(mapRight);
+        } else {
+          mapLeft.removeLayer(leftOverlay);
+          mapRight.removeLayer(rightOverlay);
+        }
+      });
+    }
+
+    bindOverlayToggle("toggle-places", leftPlaces, rightPlaces);
+    bindOverlayToggle("toggle-roads", leftRoads, rightRoads);
+
+    // Synchronize pan & zoom without infinite loops
+    let isSyncing = false;
+    function syncMaps(source, target) {
+      if (isSyncing) return;
+      isSyncing = true;
+      target.setView(source.getCenter(), source.getZoom(), { animate: false });
+      isSyncing = false;
+    }
+
+    mapLeft.on("move", () => syncMaps(mapLeft, mapRight));
+    mapRight.on("move", () => syncMaps(mapRight, mapLeft));
+  </script>
+</body>
+</html>
